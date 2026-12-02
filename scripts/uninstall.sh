@@ -145,7 +145,7 @@ remove_symlinks() {
 
     # 安全機制：遍歷使用者家目錄中可能指向本 dotfiles 專案的軟連結並強制移除
     echo "  [-] 檢查並清除指向此專案目錄的剩餘軟連結..."
-    
+
     # 檢查根目錄檔案
     local root_files=(".bashrc" ".vimrc" ".bash_profile" ".profile")
     for rf in "${root_files[@]}"; do
