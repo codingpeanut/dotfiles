@@ -205,17 +205,33 @@ restore_backups() {
         local src="${item%%:*}"
         local dst="${item##*:}"
 
-        if [ -e "$src" ]; then
-            if [ "$DRY_RUN" = true ]; then
+        if [ -e "$src" ] || [ -L "$src" ]; then
+            if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+                echo "  [!] 目標已存在，保留備份不覆蓋: $src"
+            elif [ "$DRY_RUN" = true ]; then
                 echo "  [dry-run] 還原備份: $src -> $dst"
             else
                 echo "  [+] 還原備份: $src -> $dst"
                 # 若目標仍為軟連結，先移除
                 [ -L "$dst" ] && rm -f "$dst"
-                mv "$src" "$dst"
+                mv -- "$src" "$dst"
             fi
         fi
     done
+
+    # 還原 stow 衝突備份：只在原始目標不存在時還原，避免覆蓋使用者後來建立的檔案
+    local bak dst
+    while IFS= read -r -d '' bak; do
+        dst="${bak%.bak}"
+        if [ -e "$dst" ] || [ -L "$dst" ]; then
+            echo "  [!] 目標已存在，保留備份不覆蓋: $bak"
+        elif [ "$DRY_RUN" = true ]; then
+            echo "  [dry-run] 還原備份: $bak -> $dst"
+        else
+            echo "  [+] 還原備份: $bak -> $dst"
+            mv -- "$bak" "$dst"
+        fi
+    done < <(find "$TARGET_HOME/.config" "$TARGET_HOME/.local" -maxdepth 6 -name '*.bak' -type f -print0 2>/dev/null)
 
     # 若 ~/.bashrc 遺失且無備份，嘗試從 /etc/skel/.bashrc 還原
     if [ ! -f "$TARGET_HOME/.bashrc" ] && [ -f "/etc/skel/.bashrc" ]; then
@@ -236,15 +252,26 @@ restore_backups() {
 cleanup_artifacts() {
     echo -e "${BLUE}==> [4/5] 清理 GNOME 專用檔案、擴充與設定...${NC}"
 
-    # 1. 清除 gext 管理的 GNOME Shell 擴充與其附帶設定
+    # 1. 只移除本 repo 宣告的 GNOME Shell 擴充，保留使用者自行安裝的擴充
     local gext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions"
-    if [ -d "$gext_dir" ]; then
-        if [ "$DRY_RUN" = true ]; then
-            echo "  [dry-run] 移除 gext 安裝的 GNOME 擴充: $gext_dir"
-        else
-            echo "  [-] 移除 GNOME 擴充目錄: $gext_dir"
-            rm -rf "$gext_dir"
-        fi
+    local declared_exts=()
+    while IFS= read -r uuid; do
+        [ -n "$uuid" ] || continue
+        declared_exts+=("$uuid")
+    done < <(grep -hvE '^[[:space:]]*(#|$)' "$DOTFILES_DIR/gnome/extensions.txt" "$DOTFILES_DIR/gnome/extensions-local.txt" 2>/dev/null || true)
+
+    if [ ${#declared_exts[@]} -gt 0 ] && [ -d "$gext_dir" ]; then
+        for uuid in "${declared_exts[@]}"; do
+            local ext_path="$gext_dir/$uuid"
+            if [ -e "$ext_path" ] || [ -L "$ext_path" ]; then
+                if [ "$DRY_RUN" = true ]; then
+                    echo "  [dry-run] 移除擴充: $ext_path"
+                else
+                    echo "  [-] 移除擴充: $uuid"
+                    rm -rf "$ext_path"
+                fi
+            fi
+        done
     fi
 
     if command -v pipx >/dev/null 2>&1 && pipx list 2>/dev/null | grep -q "gnome-extensions-cli"; then
@@ -274,11 +301,9 @@ cleanup_artifacts() {
         "$TARGET_HOME/.local/share/themes/Colloid-Grey-Dark"
         "$TARGET_HOME/.local/share/themes/Colloid-Grey-Dark-hdpi"
         "$TARGET_HOME/.local/share/themes/Colloid-Grey-Dark-xhdpi"
-        "$TARGET_HOME/.local/share/themes/Colloid-Dark"
-        "$TARGET_HOME/.local/share/themes/Colloid-Dark-Compact"
-        "$TARGET_HOME/.local/share/themes/Colloid-Dark-Grey"
         "$TARGET_HOME/.local/share/icons/Bibata-Modern-Ice"
         "$TARGET_HOME/.cache/dotfiles-src"
+        "$TARGET_HOME/.config/systemd/user/gnome-software.service.d/50-priority.conf"
     )
 
     for path in "${items_to_clean[@]}"; do
@@ -301,6 +326,7 @@ cleanup_artifacts() {
         "$TARGET_HOME/.config/mako"
         "$TARGET_HOME/.config/fuzzel"
         "$TARGET_HOME/.config/wlogout"
+        "$TARGET_HOME/.config/systemd/user/gnome-software.service.d"
     )
     for ed in "${empty_dirs[@]}"; do
         if [ -d "$ed" ] && [ -z "$(ls -A "$ed" 2>/dev/null)" ]; then
@@ -328,7 +354,7 @@ remove_system_packages() {
 
     # 本專案額外安裝的 GNOME 美化套件（保留 GNOME 核心與共用工具）
     local rice_pkgs=("gnome-tweaks" "sassc" "gtk-murrine-engine" "papirus-icon-theme" "rsms-inter-fonts" "gnome-rounded-blur")
-    local copr_repos=()
+    local copr_repos=("atim/starship" "ublue-os/packages")
 
     if [ "$DRY_RUN" = true ]; then
         echo "  [dry-run] 將移除專用 RPM 套件: ${rice_pkgs[*]}"

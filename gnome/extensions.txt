@@ -7,10 +7,11 @@
 #
 # --- Minimal glass core ---
 blur-my-shell@aunetx
+#
+# --- Installed but off by default ---
 just-perfection-desktop@just-perfection
 #
 # --- Panel, tray & info ---
-appindicatorsupport@rgcjonas.gmail.com
 caffeine@patapon.info
 #
 # --- Workflow & tiling ---

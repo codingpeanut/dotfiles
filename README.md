@@ -10,15 +10,15 @@
 
 - **現代簡約玻璃風**：
   - **Blur My Shell** 為面板、Dash 與 Overview 加上柔和模糊。
-  - **Just Perfection** 精簡 Shell 元素。
+  - **Just Perfection** 精簡 Shell 元素（**預設停用**，保留可選）。
   - **GNOME 原生視窗管理** 搭配 **Windows 11 風格鍵位**（半屏貼齊、最大化、工作列 app）；**PaperWM** 仍保留為可選的捲動平鋪模式（預設停用）。
   - **Colloid-Grey-Light（預設淺色；深色為 Colloid-Grey-Dark）** GTK 主題 + **Papirus-Light** 圖示 + **Bibata-Modern-Ice** 游標，`color-scheme=prefer-light`。
 - **GDM 登入畫面同步（`just gdm-theme`）**：
   - 外觀與桌面同步：`color-scheme`（深/淺）、accent、GTK/icon 主題、字型、游標以桌面**即時值**為準，寫入 `/etc/dconf/db/gdm.d/50-dotfiles-desktop-sync`（Fedora 官方 `system-db:gdm`）。
   - 桌布同款背景：`picture-uri` / `picture-uri-dark` 兩張都嵌入主題（light/dark 樣式檔各用各的），**切換深淺不需重建**。
-  - `sudo just gdm-theme-reset` 可完全還原（gresource、兩份 dconf、系統層游標）。
+  - `just gdm-theme-reset` 可完全還原（gresource、兩份 dconf、系統層游標）。
 - **宣告式 GNOME 擴充管理 (gext)**：
-  - EGO 擴充集中於 `gnome/extensions.txt`，本 repo 自帶的本地擴充列於 `gnome/extensions-local.txt`，預設停用清單為 `gnome/extensions-disabled.txt`；清單即真相，未宣告的擴充會自動移除。
+  - EGO 擴充集中於 `gnome/extensions.txt`，本 repo 自帶的本地擴充列於 `gnome/extensions-local.txt`，預設停用清單為 `gnome/extensions-disabled.txt`；清單即真相，未宣告的**使用者層**擴充會自動移除（系統層擴充不在管理範圍）。
 - **dconf 設定即程式碼**：
   - `gnome/dconf.ini` 保存 `/org/gnome/` 的外觀與快捷設定；`just gnome-backup` 固化、`just gnome-apply` 套用。
   - **桌布不由本 repo 管理**：`just apply` / `just gnome-apply` 不會變更桌面桌布，`just gnome-backup` 也會過濾 `[desktop/background]`；GDM 登入畫面則在執行 `just gdm-theme` 時讀取當下桌布。
@@ -37,16 +37,13 @@
 | 擴充 | 用途 |
 | :--- | :--- |
 | Blur My Shell | 面板 / Dash / Overview 玻璃模糊 |
-| Just Perfection | 精簡 Shell 元素（隱藏項目、調整位置、縮小 overview dash 圖示） |
+| Just Perfection | 精簡 Shell 元素（隱藏項目、調整位置、縮小 overview dash 圖示；**預設停用**） |
 | PaperWM | 可捲動平鋪視窗管理（**預設停用**；Windows 11 鍵位使用 GNOME 原生視窗管理） |
-| AppIndicator | 系統匣圖示支援 |
 | Caffeine | 防休眠 / 常亮切換 |
 | Clipboard History | 剪貼簿歷史（<kbd>Win</kbd>+<kbd>V</kbd>） |
-| Hide Bluetooth Indicator | 隱藏面板獨立藍牙圖示（本 repo 自帶，非 EGO） |
 
 > EGO 擴充清單定義於 `gnome/extensions.txt`，本 repo 自帶擴充於 `gnome/extensions-local.txt`，預設停用清單為 `gnome/extensions-disabled.txt`；UUID 與 GNOME 50 相容性可於 <https://extensions.gnome.org> 查核。
 > **PaperWM 預設停用**：UUID 仍保留在 `extensions.txt` 以確保安裝，但列於 `extensions-disabled.txt`；要啟用時請把它從停用清單移除，並同步更新 `gnome/dconf.ini` 的 `enabled-extensions` / `disabled-extensions`，再執行 `just gnome-apply`。PaperWM 的 niri 鍵位仍保留在 `dconf.ini`，但停用時不生效。
-> 藍牙圖示：GNOME 內建指示器（僅裝置連線時出現）由 Hide Bluetooth Indicator 擴充隱藏；藍牙開關與裝置管理統一使用 GNOME Quick Settings / Settings。
 > **PaperWM 選取框（選用，啟用 PaperWM 時才生效）**：聚焦視窗的選取框在 GNOME 50 預設是強調色藍（`.tile-preview` 背景填充）；本 repo 以 `stow/gnome/.config/paperwm/user.css` 改為中性半透明玻璃框（PaperWM 只在此檔不存在時才會覆寫，故可安全以 stow 管理），尺寸/圓角於 `gnome/dconf.ini`（`selection-border-size=4`、`selection-border-radius-*=16`，同心對齊 GNOME 50 的 12px 視窗圓角）。改完 user.css 後執行 `gnome-extensions disable/enable paperwm@paperwm.github.com` 即時重載，免重登。
 > **中英切換鍵**：預設使用 GNOME 原生的 **IBus + ibus-chewing**，Chinese/Alphanumeric 切換鍵宣告為 <kbd>Shift</kbd>（`gnome/dconf-desktop.ini` → `chi-eng-mode-toggle`，上游預設為 Caps Lock；改值後 GSettings 綁定即時生效）。Fcitx5 套件與設定仍保留在 `stow/fcitx5` 作為手動備用，但**不再自動啟動**，環境變數也統一指向 IBus，避免兩套輸入法互相搶佔。
 
@@ -116,7 +113,7 @@ just gnome-backup     # 將目前 GNOME 設定 dump 回 gnome/dconf.ini
 just gnome-update     # 更新所有已安裝擴充
 just im-reset         # 終端注音輸入異常時，重新啟動 IBus
 just gnome-fix-blur   # 修復 Blur My Shell 面板異常（半透明面板，見下方說明）
-just gdm-theme        # GDM 登入畫面美化（同步桌面深淺與桌布；需 sudo）
+just gdm-theme        # GDM 登入畫面美化（同步桌面深淺與桌布；需輸入 sudo 密碼）
 just gdm-theme-reset  # 還原原廠 GDM 登入畫面
 just mem              # 診斷記憶體：前 16 大行程、GNOME Shell 佔用、已啟用擴充與 free -h
 just stow             # 重新連結所有 dotfiles（衝突自動備份為 *.bak，安全切換 repo）
@@ -124,7 +121,7 @@ just stow-dry         # 預覽 stow 會做什麼，不實際變更
 just unstow           # 移除所有 dotfiles 軟連結
 just fix              # 拉取更新 + 安裝套件 + stow + gnome + 檢查
 just check            # 健檢：CLI 相依、宣告 vs 目標擴充狀態、主題/字型/Flatpak
-just push             # 提交並推送修改至 GitHub
+just push             # 提交並推送修改至 GitHub（先顯示 staged changes，不會自動 reset）
 ```
 
 > `just stow` 由 `scripts/stow.sh` 安全包裝：部署前會掃描衝突，既有實體檔案或
@@ -154,7 +151,7 @@ just push             # 提交並推送修改至 GitHub
 > `INTERFACE_KEYS`；讀不到工作階段時才退回 `gnome/dconf.ini` 快照），鏡射 greeter 的
 > `color-scheme`、accent、GTK/icon 主題、字型、游標，寫入 Fedora 官方支援的
 > `/etc/dconf/db/gdm.d/50-dotfiles-desktop-sync`（`system-db:gdm`，不受套件更新影響）。
-> 改完桌面（深淺、accent、字型、桌布）執行 `sudo just gdm-theme` 即同步——**非即時連動**，
+> 改完桌面（深淺、accent、字型、桌布）執行 `just gdm-theme`（recipe 內部會 sudo）即同步——**非即時連動**，
 > `just check` 會提示尚未同步。
 > 注意 GNOME 的 `color-scheme='default'` 對 shell 而言等同深色（`getStyleVariant()`
 > 只在 `prefer-light` 時選淺色檔），greeter 比照辦理。
@@ -171,7 +168,7 @@ just push             # 提交並推送修改至 GitHub
 > `.login-screen` 區分）。桌面的擴充（如 Blur my Shell）**無法**在登入畫面載入——GNOME 要求
 > 擴充宣告 `session-modes: ["gdm"]`，故只能以半透明近似真模糊。
 >
-> **可逆**：`sudo just gdm-theme-reset` 會還原原廠 gresource、移除兩份 dconf 與系統層游標
+> **可逆**：`just gdm-theme-reset` 會還原原廠 gresource、移除兩份 dconf 與系統層游標
 > （腳本只在 `gnome-shell` 更新覆蓋 gresource 後才需重跑；`just update` 會自動重套、
 > `just check` 會提示未同步）。若手動刪掉狀態目錄 `/var/lib/dotfiles-gdm`，腳本會偵測到
 > 「已修補但無狀態」而拒絕重複疊加，並提示先 `sudo dnf reinstall gnome-shell` 還原原廠
@@ -228,7 +225,7 @@ dotfiles/
     ├── kitty/                # Kitty 終端機（備用，日常使用 Ptyxis）
     ├── nvim/                 # Neovim / Vim
     ├── starship/             # Starship Prompt
-    └── fcitx5/               # Fcitx5 輸入法
+    └── fcitx5/               # Fcitx5 輸入法（手動備援，預設使用 IBus）
 ```
 
 > **提示**：GNOME 50 為 Wayland 工作階段，Shell 與佈景主題變更需要**登出再登入**才會完全生效；擴充的啟用/停用則可即時套用。

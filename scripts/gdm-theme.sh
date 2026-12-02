@@ -372,7 +372,7 @@ do_apply() {
         info "展開 gresource 基準..."
         local res rel
         while IFS= read -r res; do
-            rel="${res#$GRESOURCE_PREFIX/}"
+            rel="${res#"$GRESOURCE_PREFIX"/}"
             mkdir -p "$work/theme/$(dirname "$rel")"
             gresource extract "$ORIG_GRESOURCE" "$res" > "$work/theme/$rel"
         done < <(gresource list "$ORIG_GRESOURCE")
@@ -398,7 +398,7 @@ do_apply() {
             local found
             found="$(grep -rl -- '#lockDialogGroup' "$work/theme" | head -n1 || true)"
             [[ -n "$found" ]] || die "#lockDialogGroup 樣式未找到（gnome-shell 主題結構可能已變更）"
-            warn "未預期的主題結構，改為修補: ${found#$work/theme/}"
+            warn "未預期的主題結構，改為修補: ${found#"$work"/theme/}"
             css_files=("$found")
         fi
 
@@ -508,11 +508,19 @@ do_reset() {
             info "還原原廠 gresource..."
             cp -f "$ORIG_GRESOURCE" "$LIVE_GRESOURCE"
             changed=true
+        elif grep -aq 'dotfiles-gdm-theme' "$LIVE_GRESOURCE" 2>/dev/null; then
+            warn "現行 gresource 仍含本腳本修補標記，但狀態不符，無法安全還原；保留 $STATE_DIR（含原廠備份）"
+            warn "請先手動確認，或以 sudo dnf reinstall -y gnome-shell 還原原廠主題後再執行 --reset"
         else
             warn "gresource 已是原版（或已被更新覆蓋），不需還原"
         fi
     else
-        warn "沒有備份基準，無 gresource 可還原（全新系統從未套用過？）"
+        if grep -aq 'dotfiles-gdm-theme' "$LIVE_GRESOURCE" 2>/dev/null; then
+            warn "現行 gresource 含本腳本修補標記但沒有原廠備份；保留 $STATE_DIR"
+            warn "請先以 sudo dnf reinstall -y gnome-shell 還原原廠主題後再執行 --reset"
+        else
+            warn "沒有備份基準，無 gresource 可還原（全新系統從未套用過？）"
+        fi
     fi
 
     if [[ -f "$GDM_DCONF_DEST" || -f "$SYNC_DCONF_DEST" ]]; then
@@ -528,7 +536,11 @@ do_reset() {
         changed=true
     fi
 
-    rm -rf "$STATE_DIR"
+    if grep -aq 'dotfiles-gdm-theme' "$LIVE_GRESOURCE" 2>/dev/null; then
+        warn "gresource 仍含修補標記，保留狀態目錄 $STATE_DIR（含原廠備份）供稍後還原"
+    else
+        rm -rf "$STATE_DIR"
+    fi
 
     if [[ "$changed" == false ]]; then
         info "沒有需要還原的項目。"

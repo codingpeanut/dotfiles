@@ -1,5 +1,5 @@
 ---
-# Google Antigravity CLI installation
+# Google Antigravity CLI installation (opt-in via antigravity.enabled)
 
 - name: Check if Antigravity CLI binary exists
   ansible.builtin.stat:
@@ -11,4 +11,6 @@
     cmd: "curl -fsSL https://antigravity.google/cli/install.sh | bash"
   register: agy_install_result
   changed_when: true
-  when: not agy_binary.stat.exists
+  when:
+    - antigravity.enabled | bool
+    - not agy_binary.stat.exists

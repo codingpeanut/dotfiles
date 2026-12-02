@@ -1,5 +1,6 @@
 ---
-# GNOME desktop settings applied declaratively (dconf bulk load + explicit gsettings)
+# GNOME desktop settings applied declaratively via dconf.
+# gnome/dconf.ini and gnome/dconf-desktop.ini are the single source of truth.
 
 - name: Load declarative dconf settings (scope /org/gnome/)
   ansible.builtin.shell:
@@ -7,7 +8,6 @@
   args:
     executable: /bin/bash
   changed_when: false
-  failed_when: false
 
 - name: Load declarative dconf settings (scope /desktop/)
   ansible.builtin.shell:
@@ -15,21 +15,3 @@
   args:
     executable: /bin/bash
   changed_when: false
-  failed_when: false
-
-- name: Apply core GNOME appearance settings
-  ansible.builtin.command:
-    cmd: "gsettings set {{ item.key }} {{ item.value }}"
-  loop:
-    - { key: "org.gnome.desktop.interface color-scheme", value: "'prefer-light'" }
-    - { key: "org.gnome.desktop.interface gtk-theme", value: "'Colloid-Grey-Light'" }
-    - { key: "org.gnome.desktop.interface icon-theme", value: "'Papirus-Light'" }
-    - { key: "org.gnome.desktop.interface cursor-theme", value: "'Bibata-Modern-Ice'" }
-    - { key: "org.gnome.desktop.interface cursor-size", value: "24" }
-    - { key: "org.gnome.desktop.interface font-name", value: "'Inter 11'" }
-    - { key: "org.gnome.desktop.interface document-font-name", value: "'Inter 11'" }
-    - { key: "org.gnome.desktop.interface monospace-font-name", value: "'JetBrainsMono Nerd Font 11'" }
-    - { key: "org.gnome.desktop.interface accent-color", value: "'blue'" }
-    - { key: "org.gnome.desktop.wm.preferences button-layout", value: "':minimize,maximize,close'" }
-  changed_when: false
-  failed_when: false

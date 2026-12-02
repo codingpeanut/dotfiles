@@ -8,3 +8,4 @@
 #
 # --- Installed but off by default ---
 paperwm@paperwm.github.com
+just-perfection-desktop@just-perfection

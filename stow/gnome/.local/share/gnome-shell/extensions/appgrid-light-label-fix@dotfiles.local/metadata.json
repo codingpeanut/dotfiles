@@ -1,0 +1,7 @@
+{
+  "uuid": "appgrid-light-label-fix@dotfiles.local",
+  "name": "App Grid Light Label Fix",
+  "description": "Improves App Grid label contrast when Blur my Shell uses the Light overview components style by overriding forced dark labels with light text and shadow.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "version-name": "1.0.0"
+}

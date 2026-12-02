@@ -48,21 +48,28 @@ gnome-settings *args:
 
 # Fast dconf apply without Ansible (loads gnome/dconf.ini into /org/gnome/)
 gnome-apply:
-    # Extensions first: disabling PaperWM restores the native GNOME keybindings,
-    # which must happen before dconf loads the Windows 11 profile over them.
+    # dconf first, then extension state: the text lists (extensions*.txt) are the
+    # final truth, so a stale enabled/disabled list in dconf.ini cannot re-enable
+    # an extension that should be off.
+    @echo "==> Loading gnome/dconf.ini into /org/gnome/ ..."
+    @dconf load /org/gnome/ < gnome/dconf.ini
+    @echo "==> Loading gnome/dconf-desktop.ini into /desktop/ ..."
+    @dconf load /desktop/ < gnome/dconf-desktop.ini
     @echo "==> Syncing declarative extension state (gext)..."
     @disabled=$(cat gnome/extensions-disabled.txt 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' | sort -u); \
      cat gnome/extensions.txt gnome/extensions-local.txt | grep -vE '^[[:space:]]*(#|$)' | while read -r uuid; do \
-        if echo "$disabled" | grep -qx "$uuid"; then \
+        if echo "$disabled" | grep -Fqx "$uuid"; then \
             gext disable "$uuid" 2>/dev/null || true; \
         else \
             gext enable "$uuid" 2>/dev/null || true; \
         fi; \
      done
-    @echo "==> Loading gnome/dconf.ini into /org/gnome/ ..."
-    @dconf load /org/gnome/ < gnome/dconf.ini
-    @echo "==> Loading gnome/dconf-desktop.ini into /desktop/ ..."
-    @dconf load /desktop/ < gnome/dconf-desktop.ini
+    @echo "==> Checking local extensions loaded by GNOME Shell..."
+    @cat gnome/extensions-local.txt 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' | while read -r uuid; do \
+        if [ -d "$HOME/.local/share/gnome-shell/extensions/$uuid" ] && ! gnome-extensions info "$uuid" >/dev/null 2>&1; then \
+            echo "  [!] $uuid is deployed but not loaded by GNOME Shell yet — log out and back in, then re-run 'just gnome-apply'."; \
+        fi; \
+     done
     @echo "==> Done. Log out and back in to fully apply shell and theme changes."
 
 # Workaround for known Blur My Shell bug: half-transparent panel after login
@@ -91,9 +98,8 @@ gdm-theme-reset:
 # Capture the current GNOME settings from dconf back into the repo
 gnome-backup:
     @echo "==> Backing up current /org/gnome/ settings to gnome/dconf.ini ..."
-    @dconf dump /org/gnome/ | awk 'BEGIN { skip=0 } /^\[desktop\/background\]/ { skip=1; next } /^\[/ { skip=0 } !skip' > gnome/dconf.ini
-    @sed -i '/^restore-keybinds=/d' gnome/dconf.ini
-    @echo "==> Saved (wallpaper and PaperWM conflict-restore JSON filtered out). Review with 'git diff gnome/dconf.ini'."
+    @dconf dump /org/gnome/ | awk 'BEGIN{skip=1} /^\[/{s=$0; skip=1; if (s ~ /^\[desktop\/interface\]/ || s ~ /^\[desktop\/wm\// || s ~ /^\[mutter\/keybindings\]/ || s ~ /^\[desktop\/input-sources\]/ || s ~ /^\[shell/ || s ~ /^\[settings-daemon\/plugins\/media-keys/) skip=0; if (s ~ /^\[shell\/extensions\/paperwm\/workspaces/ || s ~ /^\[shell\/world-clocks\]/ || s ~ /^\[shell\/extensions\/appindicator\]/) skip=1; if (!skip) print s; next} !skip && !/^restore-/ && !/^last-used-/ && !/^show-window-position-bar=/' > gnome/dconf.ini
+    @echo "==> Saved (only declarative sections kept; wallpaper, per-app and machine-specific settings filtered out). Review with 'git diff gnome/dconf.ini'."
 
 # List installed GNOME extensions and their state
 gnome-exts:
@@ -141,13 +147,9 @@ unstow *args:
 # Applications
 # ---------------------------------------------------------------------------
 
-# Install user Flatpak applications directly with live progress bar
-flatpaks:
-    @echo "==> Ensuring user Flathub remote is configured..."
-    @flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    @flatpak remote-modify --user flathub --enable --no-filter
-    @echo "==> Installing declarative user Flatpaks (live interactive progress bar)..."
-    flatpak install --user -y flathub com.discordapp.Discord com.mattjakeman.ExtensionManager
+# Install declarative user Flatpak applications (via Ansible)
+flatpaks *args:
+    @ansible-playbook -i ansible/inventory.ini ansible/playbook.yml --tags flatpak {{ args }}
 
 # Accelerate Flathub downloads by switching to Asian mirror (SJTU)
 mirror-flathub:
@@ -169,17 +171,14 @@ reset-flathub:
 bootstrap:
     @bash scripts/bootstrap.sh
 
-# Install GNOME desktop dependencies directly (fallback when not using Ansible)
-deps:
-    @echo "==> Installing GNOME desktop dependencies..."
-    sudo dnf install -y gnome-tweaks gnome-extensions-app dconf pipx python3-gobject sassc gtk-murrine-engine glib2 glib2-devel papirus-icon-theme rsms-inter-fonts nautilus file-roller bluez bluez-tools nm-connection-editor network-manager-applet NetworkManager-tui gnome-calendar gnome-control-center gnome-system-monitor pavucontrol playerctl wl-clipboard cliphist brightnessctl ddcutil libnotify cava starship zoxide fzf eza bat fastfetch nautilus fcitx5 fcitx5-chinese-addons fcitx5-chewing fcitx5-configtool fcitx5-gtk3 fcitx5-gtk4 fcitx5-qt5 fcitx5-qt6 google-noto-sans-cjk-fonts google-noto-serif-cjk-fonts google-noto-color-emoji-fonts jetbrains-mono-fonts
-    sudo systemctl enable --now bluetooth || true
-    @echo "==> Dependencies installed. Run 'just gnome' and 'just stow'."
+# Install system packages via Ansible (single source of truth)
+deps *args:
+    @just system {{ args }}
 
 # Check every declared item against the system: CLI deps, extensions, assets, Flatpaks
 check:
     @echo "==> Checking GNOME desktop and CLI dependencies..."
-    @for cmd in gnome-shell gnome-extensions dconf gsettings gext gnome-tweaks fc-cache sassc pipx ptyxis nvim starship fcitx5 nautilus fzf playerctl pavucontrol gnome-system-monitor opencode hermes; do \
+    @for cmd in gnome-shell gnome-extensions dconf gsettings gext gnome-tweaks fc-cache sassc pipx ptyxis nvim starship ibus nautilus fzf playerctl pavucontrol gnome-system-monitor stow ansible-playbook flatpak opencode hermes agy pi glib-compile-resources; do \
         if command -v "$cmd" >/dev/null 2>&1; then \
             printf "  [✓] %-22s found (%s)\n" "$cmd" "$(command -v "$cmd")"; \
         else \
@@ -192,22 +191,44 @@ check:
     enabled=$(gnome-extensions list --enabled 2>/dev/null | sort -u); \
     ok=1; \
     for uuid in $declared; do \
-        if echo "$disabled" | grep -qx "$uuid"; then \
-            if echo "$enabled" | grep -qx "$uuid"; then \
+        if echo "$disabled" | grep -Fqx "$uuid"; then \
+            if echo "$enabled" | grep -Fqx "$uuid"; then \
                 printf "  [✗] %s (disabled by default but currently enabled)\n" "$uuid"; ok=0; \
             else \
                 printf "  [✓] %s (disabled by default)\n" "$uuid"; \
             fi; \
-        elif echo "$enabled" | grep -qx "$uuid"; then \
+        elif echo "$enabled" | grep -Fqx "$uuid"; then \
             printf "  [✓] %s\n" "$uuid"; \
         else \
             printf "  [✗] %s (declared but NOT enabled)\n" "$uuid"; ok=0; \
         fi; \
     done; \
     for uuid in $enabled; do \
-        echo "$declared" | grep -qx "$uuid" || printf "  [!] %s (enabled but not declared)\n" "$uuid"; \
+        echo "$declared" | grep -Fqx "$uuid" || printf "  [!] %s (enabled but not declared)\n" "$uuid"; \
     done; \
     if [ "$ok" = 1 ]; then echo "  ==> All declared extensions match the desired state."; else echo "  ==> Run 'just gnome-apply' to fix."; fi
+    @echo "==> Local extensions loaded by GNOME Shell:"
+    @cat gnome/extensions-local.txt 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' | while read -r uuid; do \
+        if ! gnome-extensions info "$uuid" >/dev/null 2>&1; then \
+            printf "  [!] %s deployed but not loaded yet — log out and back in, then re-run 'just gnome-apply'.\n" "$uuid"; \
+        else \
+            printf "  [✓] %s\n" "$uuid"; \
+        fi; \
+     done
+    @echo "==> dconf extension lists vs extensions*.txt:"
+    @enabled_line=$(grep -E '^enabled-extensions=' gnome/dconf.ini || true); \
+     disabled_line=$(grep -E '^disabled-extensions=' gnome/dconf.ini || true); \
+     disabled=$(cat gnome/extensions-disabled.txt 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' | sort -u); \
+     ok=1; \
+     for uuid in $disabled; do \
+        if echo "$enabled_line" | grep -Fq "'$uuid'"; then printf "  [✗] %s is disabled by default but listed in dconf enabled-extensions\n" "$uuid"; ok=0; fi; \
+        if ! echo "$disabled_line" | grep -Fq "'$uuid'"; then printf "  [!] %s missing from dconf disabled-extensions\n" "$uuid"; fi; \
+     done; \
+     for uuid in $(cat gnome/extensions.txt gnome/extensions-local.txt | grep -vE '^[[:space:]]*(#|$)'); do \
+        if echo "$disabled" | grep -Fqx "$uuid"; then continue; fi; \
+        if ! echo "$enabled_line" | grep -Fq "'$uuid'"; then printf "  [!] %s missing from dconf enabled-extensions\n" "$uuid"; fi; \
+     done; \
+     if [ "$ok" = 1 ]; then echo "  ==> dconf extension lists are consistent with the text lists."; else echo "  ==> Fix gnome/dconf.ini (or run 'just gnome-backup') and re-run 'just gnome-apply'."; fi
     @echo "==> Desktop assets:"
     @if [ -d "{{ home }}/.local/share/themes/Colloid-Grey-Light" ] && [ -d "{{ home }}/.local/share/themes/Colloid-Grey-Dark" ]; then echo "  [✓] Colloid-Grey-Light / Dark themes installed"; else echo "  [✗] Colloid themes NOT installed (run: just gnome-theme)"; fi
     @if [ -d "{{ home }}/.local/share/icons/Bibata-Modern-Ice" ]; then echo "  [✓] Bibata-Modern-Ice cursor installed"; else echo "  [✗] Bibata-Modern-Ice cursor NOT installed"; fi
@@ -285,7 +306,7 @@ status:
 # One-command sync: pull latest, auto-stow, and re-apply GNOME settings
 pull:
     @echo "==> Pulling latest dotfiles from remote..."
-    @git pull --rebase --autostash || (echo "==> Auto-resolving conflict with origin/main..." && git reset --hard origin/main)
+    @if ! git pull --rebase --autostash; then echo "==> git pull failed. Resolve conflicts or stash local changes, then re-run 'just pull'."; exit 1; fi
     @just stow
     @just gnome-apply
     @echo "==> All dotfiles synced, stowed, and applied successfully!"
@@ -297,18 +318,21 @@ reload:
 # One-stop command to fix everything: pull, install packages, stow and verify
 fix:
     @echo "==> Pulling latest changes from Git..."
-    @git pull --rebase --autostash || git reset --hard origin/main
+    @if ! git pull --rebase --autostash; then echo "==> git pull failed. Resolve conflicts or stash local changes, then re-run 'just fix'."; exit 1; fi
     @just system
-    @just stow
+    @just dotfiles
     @just gnome
     @just check
     @echo "==> All dotfiles, dependencies and GNOME settings have been fixed."
 
-# One-command commit & push local changes to GitHub
+# One-command commit & push local changes to GitHub (current branch)
 push msg="chore: update dotfiles":
     @git add -A
-    @git commit -m "{{ msg }}" || true
-    @git push origin main
+    @echo "==> Staged changes:"
+    @git status -s
+    @if git diff --cached --quiet; then echo "==> No changes to commit."; exit 0; fi
+    @git commit -m "{{ msg }}"
+    @git push origin HEAD
     @echo "==> Changes pushed to GitHub successfully."
 
 # Quick-edit specific configuration files
@@ -319,7 +343,9 @@ edit target="gnome":
         gtk) ${EDITOR:-nvim} stow/gnome/.config/gtk-4.0/gtk.css ;; \
         kitty) ${EDITOR:-nvim} stow/kitty/.config/kitty/kitty.conf ;; \
         fcitx5) ${EDITOR:-nvim} stow/fcitx5/.config/fcitx5/config && (fcitx5-remote -r 2>/dev/null || true) ;; \
-        *) echo "Unknown target: {{ target }}. Available: gnome, ext, gtk, kitty, fcitx5" ;; \
+        paperwm) ${EDITOR:-nvim} stow/gnome/.config/paperwm/user.css ;; \
+        gdm) ${EDITOR:-nvim} gnome/gdm-greeter.css gnome/gdm-dconf.ini ;; \
+        *) echo "Unknown target: {{ target }}. Available: gnome, ext, gtk, kitty, fcitx5, paperwm, gdm" ;; \
     esac
 
 # ---------------------------------------------------------------------------

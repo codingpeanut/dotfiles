@@ -95,10 +95,6 @@
       ansible.builtin.import_tasks: tasks/user/antigravity.yml
       tags: [antigravity]
 
-    - name: Install GNOME Shell extensions via gext
-      ansible.builtin.import_tasks: tasks/user/gnome_extensions.yml
-      tags: [gnome, gnome_ext, extensions]
-
     - name: Configure GNOME themes, icons, cursor and fonts
       ansible.builtin.import_tasks: tasks/user/gnome_themes.yml
       tags: [gnome, gnome_themes, theme, fonts]
@@ -106,6 +102,13 @@
     - name: Configure GNOME desktop settings via dconf
       ansible.builtin.import_tasks: tasks/user/gnome_settings.yml
       tags: [gnome, gnome_settings, dconf]
+
+    # Extension state is applied after dconf: extensions*.txt are the source of
+    # truth, so a stale enabled/disabled list in dconf.ini cannot re-enable an
+    # extension that should be off.
+    - name: Install GNOME Shell extensions via gext
+      ansible.builtin.import_tasks: tasks/user/gnome_extensions.yml
+      tags: [gnome, gnome_ext, extensions]
 
     - name: Configure user services
       ansible.builtin.import_tasks: tasks/user/services.yml

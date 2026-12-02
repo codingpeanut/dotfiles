@@ -10,13 +10,15 @@ export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/bi
 export EDITOR="nvim"
 export VISUAL="nvim"
 
-# Chinese Input Method (Fcitx5)
+# Chinese Input Method (IBus)
 export GTK_IM_MODULE=ibus
 export QT_IM_MODULE=ibus
 export XMODIFIERS=@im=ibus
 
-# Terminal appearance
-export TERM=xterm-256color
+# Terminal appearance (only set a fallback if the terminal did not provide one)
+if [ -z "${TERM:-}" ]; then
+    export TERM=xterm-256color
+fi
 
 # Useful Aliases
 alias grep="grep --color=auto"

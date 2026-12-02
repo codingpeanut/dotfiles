@@ -18,6 +18,9 @@ system_packages:
   - python3-gobject
   - sassc
   - gtk-murrine-engine
+  # glib2-devel provides glib-compile-resources used by scripts/gdm-theme.sh
+  - glib2
+  - glib2-devel
 
   # GNOME Theme Assets (GTK engine, icons, UI fonts)
   # Note: the Bibata cursor theme is not packaged in Fedora 44; it is
@@ -137,3 +140,8 @@ hermes_agent:
   channel: stable  # stable | main
   skip_browser: false  # true = install without the managed Chromium
   skip_computer_use: false  # true = install without cua-driver
+
+# Google Antigravity CLI (official installer -> ~/.local/bin/agy).
+# Opt-in: set enabled: true in vars/local.yml to install it.
+antigravity:
+  enabled: false
